@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>存储空间管理工具</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .loading { border-top-color: #3498db; animation: spinner 1.5s linear infinite; }
+        @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <h1 class="text-3xl font-bold mb-8 text-center text-blue-600">存储空间管理工具</h1>
+        
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <div class="flex gap-4 mb-4">
+                <input type="text" id="pathInput" class="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="输入路径 (例如: C:\ 或 D:\)">
+                <button onclick="loadFiles()" class="bg-blue-500 hover:bg-blue-600 text-white px-6 py-2 rounded-lg transition-colors">扫描</button>
+            </div>
+            <div id="currentPath" class="text-sm text-gray-500 mb-4"></div>
+        </div>
+
+        <div id="loading" class="hidden flex justify-center items-center py-10">
+            <div class="loading ease-linear rounded-full border-4 border-t-4 border-gray-200 h-12 w-12"></div>
+            <span class="ml-3 text-gray-600">正在扫描中，请稍候...</span>
+        </div>
+
+        <div id="results" class="bg-white rounded-lg shadow-md overflow-hidden">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-gray-50">
+                        <th class="px-6 py-3 border-b font-semibold text-gray-700">名称</th>
+                        <th class="px-6 py-3 border-b font-semibold text-gray-700">大小</th>
+                        <th class="px-6 py-3 border-b font-semibold text-gray-700">类型</th>
+                        <th class="px-6 py-3 border-b font-semibold text-gray-700 text-right">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="fileTableBody">
+                    <!-- 数据将通过 JS 填充 -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const pathInput = document.getElementById('pathInput');
+        
+        // 设置默认路径为桌面或当前目录的一级父目录
+        pathInput.value = "C:\\"; 
+
+        async function loadFiles() {
+            const path = pathInput.value;
+            const loading = document.getElementById('loading');
+            const results = document.getElementById('results');
+            const tableBody = document.getElementById('fileTableBody');
+            const currentPathDisplay = document.getElementById('currentPath');
+
+            loading.classList.remove('hidden');
+            results.classList.add('hidden');
+            tableBody.innerHTML = '';
+            currentPathDisplay.innerText = `正在浏览: ${path}`;
+
+            try {
+                const response = await fetch(`/api/list?path=${encodeURIComponent(path)}`);
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || '扫描失败');
+                }
+                const data = await response.json();
+                
+                loading.classList.add('hidden');
+                results.classList.remove('hidden');
+
+                data.forEach(item => {
+                    const row = document.createElement('tr');
+                    row.className = 'hover:bg-gray-50 transition-colors';
+                    row.innerHTML = `
+                        <td class="px-6 py-4 border-b">
+                            <div class="flex items-center cursor-pointer text-blue-600 hover:underline" onclick="${item.is_dir ? `navigate('${item.path.replace(/\\/g, '\\\\')}')` : ''}">
+                                ${item.is_dir ? '📁' : '📄'} ${item.name}
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 border-b text-gray-600">${item.size_str}</td>
+                        <td class="px-6 py-4 border-b text-sm text-gray-500 font-medium">${item.is_dir ? '文件夹' : '文件'}</td>
+                        <td class="px-6 py-4 border-b text-right">
+                            <button onclick="confirmDelete('${item.path.replace(/\\/g, '\\\\')}')" class="text-red-500 hover:text-red-700 font-medium">删除</button>
+                        </td>
+                    `;
+                    tableBody.appendChild(row);
+                });
+            } catch (error) {
+                loading.classList.add('hidden');
+                alert(`错误: ${error.message}`);
+            }
+        }
+
+        function navigate(path) {
+            pathInput.value = path;
+            loadFiles();
+        }
+
+        async function confirmDelete(path) {
+            if (confirm(`确定要永久删除 ${path} 吗？\n此操作不可撤销！`)) {
+                try {
+                    const response = await fetch(`/api/delete?path=${encodeURIComponent(path)}`, {
+                        method: 'DELETE'
+                    });
+                    if (!response.ok) {
+                        const error = await response.json();
+                        throw new Error(error.detail || '删除失败');
+                    }
+                    alert('删除成功');
+                    loadFiles(); // 刷新列表
+                } catch (error) {
+                    alert(`删除出错: ${error.message}`);
+                }
+            }
+        }
+
+        // 初始加载
+        loadFiles();
+    </script>
+</body>
+</html>
